@@ -1,0 +1,49 @@
+# Eigenständig lauffähiges Docker-Setup NUR für den MCP-Showcase.
+# Läuft sofort (MOCK=1, kein Laravel nötig). Lokal und auf jedem Docker-Host.
+#
+#   docker compose -f docker-compose.mcp.yml up --build
+#   curl http://localhost:8080/health
+#   claude mcp add --transport http laravel-shop http://localhost:8080/mcp
+#
+# Deine grosse docker-compose.yml (LEMP-Stack) bleibt unberührt — wie du den
+# mcp-Dienst dort integrierst, steht in README.md.
+
+services:
+
+  # Der Node-MCP-Server: HIER lebt npm/node (eigener Container).
+  mcp:
+    build:
+      # Build-Context = das mcp/-Projekt; Dockerfile liegt dort.
+      context: ../../mcp
+      dockerfile: Dockerfile
+    container_name: mcp
+    environment:
+      - PORT=3000
+      - MOCK=1
+      # Auf echtes Laravel umstellen: MOCK=0 und URL auf den php/laravel-Service:
+      # - MOCK=0
+      # - LARAVEL_API_BASE_URL=http://php82:8087
+      # - LARAVEL_API_TOKEN=
+    expose:
+      - "3000"            # nur intern im Docker-Netz, nicht nach aussen
+    restart: unless-stopped
+    networks:
+      - mcpnet
+
+  # nginx: reiner Reverse Proxy. KEIN npm/node hier.
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: mcp-nginx
+    depends_on:
+      - mcp
+    ports:
+      - "${MCP_HTTP_PORT:-8080}:80"   # Host-Port via MCP_HTTP_PORT überschreibbar
+    volumes:
+      - ./nginx/mcp.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+    networks:
+      - mcpnet
+
+networks:
+  mcpnet:
+    driver: bridge
